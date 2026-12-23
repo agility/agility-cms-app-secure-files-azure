@@ -1,4 +1,4 @@
-import { BlobSASPermissions, BlobServiceClient } from "@azure/storage-blob";
+import { getBlobServiceClient, storageErrorResponse } from "@/lib/storage-client";
 import { NextRequest, NextResponse } from "next/server";
 
 export interface BlobListResponseItem {
@@ -20,15 +20,8 @@ export interface BlobListResponse {
 
 export async function POST(request: NextRequest) {
 
-
-
-	const connectionString = (request.headers.get("authorization") || '').replace('Bearer ', '')
-
-
-
-
 	try {
-		const blobServiceClient = BlobServiceClient.fromConnectionString(connectionString)
+		const blobServiceClient = getBlobServiceClient(request)
 
 		const formData = await request.formData();
 
@@ -36,14 +29,19 @@ export async function POST(request: NextRequest) {
 		const blobName = formData.get("blobName") as string
 		const contentType = formData.get("contentType") as string
 
-		const file = formData.get("file") as File;
+		const file = formData.get("file") as File | null;
+
+		if (!containerName || !blobName || !file || typeof file === "string") {
+			return NextResponse.json({ status: "fail", error: "containerName, blobName and file are required." }, { status: 400 })
+		}
+
 		const arrayBuffer = await file.arrayBuffer();
 		const buffer = new Uint8Array(arrayBuffer);
 
 		const containerClient = blobServiceClient.getContainerClient(containerName)
 		const blob = containerClient.getBlockBlobClient(blobName)
 
-		const res = await blob.upload(buffer, buffer.length, {
+		await blob.upload(buffer, buffer.length, {
 			blobHTTPHeaders: {
 				blobContentType: contentType
 			}
@@ -65,8 +63,7 @@ export async function POST(request: NextRequest) {
 
 		return NextResponse.json({ status: "success", blobItem });
 	} catch (e) {
-		console.error(e);
-		return NextResponse.json({ status: "fail", error: e });
+		return storageErrorResponse("upload", e)
 	}
 
 }
